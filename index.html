@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Rutina Inteligente</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:system-ui,Arial;
+  background:#0b1220;
+  color:#e5e7eb;
+  padding:20px;
+}
+.container{max-width:900px;margin:auto}
+.card{
+  background:#020617;
+  border-radius:16px;
+  padding:24px;
+  margin-bottom:18px;
+}
+h1,h2,h3{margin:0 0 14px}
+input,select{
+  width:100%;
+  padding:10px;
+  margin:6px 0 14px;
+  border-radius:8px;
+  border:1px solid #334155;
+  background:#020617;
+  color:#fff;
+}
+button{
+  padding:12px 16px;
+  border-radius:10px;
+  border:none;
+  background:#22c55e;
+  color:#022c22;
+  cursor:pointer;
+}
+button.secondary{
+  background:#020617;
+  border:1px solid #334155;
+  color:#e5e7eb;
+}
+.hidden{display:none}
+.task{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:12px 0;
+  border-bottom:1px solid #1e293b;
+}
+.task span{cursor:pointer;text-decoration:underline}
+</style>
+</head>
+
+<body>
+<div class="container">
+<h1 id="app-title">Rutina</h1>
+
+<div id="screen-name" class="card"></div>
+<div id="screen-questions" class="card hidden"></div>
+<div id="screen-app" class="hidden">
+
+  <div class="card">
+    <h2>📅 Objetivos de hoy</h2>
+    <div id="tasks"></div>
+  </div>
+
+  <div class="card">
+    🔥 Racha: <span id="streak">0</span><br>
+    ⭐ Nivel: <span id="level">1</span><br><br>
+    <button class="secondary" onclick="redefineGoals()">🔄 Redefinir objetivos</button>
+  </div>
+
+  <div id="details" class="card hidden"></div>
+</div>
+</div>
+
+<script>
+/* ===== CONTROL DE PANTALLAS ===== */
+function showScreen(id){
+  ["screen-name","screen-questions","screen-app"].forEach(s=>{
+    document.getElementById(s).classList.add("hidden")
+  })
+  document.getElementById(id).classList.remove("hidden")
+}
+
+/* ===== UTIL ===== */
+const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v))
+const load=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}}
+const today=()=>new Date().toDateString()
+const dayIndex=()=>new Date().getDay()%4
+
+/* ===== DATA ===== */
+const DIAG_QUESTIONS=[
+  "¿Haces ejercicio con regularidad?",
+  "¿Te cuesta concentrarte?",
+  "¿Sientes estrés frecuentemente?",
+  "¿Procrastinas tareas importantes?",
+  "¿Te sientes socialmente activo?",
+  "¿Tienes energía la mayor parte del día?"
+]
+
+const AREAS=[
+  {id:"exercise",title:"Ejercicio"},
+  {id:"study",title:"Estudio"},
+  {id:"mental",title:"Mente"},
+  {id:"social",title:"Social"},
+  {id:"productivity",title:"Productividad"},
+  {id:"creativity",title:"Creatividad"},
+  {id:"rest",title:"Descanso"}
+]
+
+const SUGGESTIONS={
+  exercise:[
+    ["Flexiones 3×12","Sentadillas 3×15"],
+    ["Zancadas 3×10","Core 5 min"],
+    ["Caminata 30 min"],
+    ["Full body 20 min"]
+  ],
+  study:[
+    ["Leer 15 páginas","Resumen breve"],
+    ["Pomodoro 25/5"],
+    ["Repaso activo"],
+    ["Aplicación práctica"]
+  ],
+  mental:[
+    ["Respiración 4-4-4"],
+    ["Journaling 5 min"],
+    ["Meditación 10 min"],
+    ["Reflexión semanal"]
+  ],
+  social:[
+    ["Mensaje a alguien importante"],
+    ["Conversación consciente"],
+    ["Quedar con alguien"],
+    ["Llamada breve"]
+  ],
+  productivity:[
+    ["Lista 3 tareas clave"],
+    ["Bloque foco 30 min"],
+    ["Organizar pendientes"],
+    ["Revisión semanal"]
+  ],
+  creativity:[
+    ["Escribir 10 min"],
+    ["Dibujar"],
+    ["Lluvia de ideas"],
+    ["Proyecto personal"]
+  ],
+  rest:[
+    ["Estiramientos"],
+    ["Descanso sin pantallas"],
+    ["Siesta corta"],
+    ["Desconexión total"]
+  ]
+}
+
+/* ===== NOMBRE ===== */
+function showName(){
+  showScreen("screen-name")
+  document.getElementById("screen-name").innerHTML=`
+    <h2>¿Cómo te llamas?</h2>
+    <input id="username">
+    <button onclick="saveName()">Continuar</button>
+  `
+}
+
+function saveName(){
+  const v=document.getElementById("username").value.trim()
+  if(!v)return alert("Escribe tu nombre")
+  save("user",v)
+  showQuestions()
+}
+
+/* ===== CUESTIONARIO ===== */
+function showQuestions(){
+  showScreen("screen-questions")
+  const profile=load("profile",{goals:3,times:{}})
+  let html=`<h2>Configurar objetivos</h2>`
+
+  DIAG_QUESTIONS.forEach((q,i)=>{
+    html+=`
+      <label>${q}</label>
+      <select id="diag_${i}">
+        <option value="si">Sí</option>
+        <option value="no">No</option>
+      </select>
+    `
+  })
+
+  html+=`
+    <h3>Objetivos diarios (1–7)</h3>
+    <input id="goalCount" type="number" min="1" max="7" value="${profile.goals}">
+
+    <h3>Tiempo por área (min)</h3>
+  `
+
+  AREAS.forEach(a=>{
+    html+=`
+      <label>${a.title}</label>
+      <input type="number" id="time_${a.id}" value="${profile.times[a.id] ?? 15}">
+    `
+  })
+
+  html+=`<button onclick="saveProfile()">Guardar</button>`
+  document.getElementById("screen-questions").innerHTML=html
+}
+
+function saveProfile(){
+  const goals=+document.getElementById("goalCount").value
+  const times={}
+  AREAS.forEach(a=>{
+    times[a.id]=+document.getElementById("time_"+a.id).value
+  })
+  save("profile",{goals,times})
+  localStorage.removeItem("tasks_"+today())
+  loadApp()
+}
+
+function redefineGoals(){
+  showQuestions()
+}
+
+/* ===== APP ===== */
+function generateTasks(){
+  const p=load("profile",{goals:3,times:{}})
+  const idx=dayIndex()
+  return AREAS.filter(a=>p.times[a.id]>0)
+    .slice(0,p.goals)
+    .map(a=>({
+      title:`${a.title} (${p.times[a.id]} min)`,
+      suggestions:SUGGESTIONS[a.id][idx],
+      done:false
+    }))
+}
+
+function loadApp(){
+  showScreen("screen-app")
+  document.getElementById("app-title").innerText="Tu día de hoy"
+
+  const key="tasks_"+today()
+  let tasks=load(key,null)
+  if(!tasks){tasks=generateTasks();save(key,tasks)}
+
+  const box=document.getElementById("tasks")
+  box.innerHTML=""
+  tasks.forEach((t,i)=>{
+    box.innerHTML+=`
+      <div class="task">
+        <input type="checkbox" ${t.done?"checked":""} onchange="toggleTask(${i})">
+        <span onclick="showDetails(${i})">${t.title}</span>
+      </div>
+    `
+  })
+
+  const p=load("progress",{streak:0,level:1,last:null})
+  document.getElementById("streak").innerText=p.streak
+  document.getElementById("level").innerText=p.level
+}
+
+function toggleTask(i){
+  const key="tasks_"+today()
+  const t=load(key,[])
+  t[i].done=!t[i].done
+  save(key,t)
+  loadApp()
+}
+
+function showDetails(i){
+  const t=load("tasks_"+today(),[])[i]
+  const d=document.getElementById("details")
+  d.classList.remove("hidden")
+  d.innerHTML=`
+    <h3>${t.title}</h3>
+    ${t.suggestions.map(s=>"• "+s).join("<br>")}
+    <br><br>
+    <button class="secondary" onclick="d.classList.add('hidden')">Cerrar</button>
+  `
+}
+
+/* ===== INIT ===== */
+if(!load("user")) showName()
+else if(!load("profile")) showQuestions()
+else loadApp()
+</script>
+
+</body>
+</html>
